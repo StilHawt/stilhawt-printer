@@ -59,14 +59,33 @@ except ImportError:
 DSL = RACINE / "printers.dsl.yaml"
 CREATE_NO_WINDOW = 0x08000000
 
-# Écart minimal, en unités de score, entre le meilleur motif et le suivant pour que le
-# choix soit tenu pour tranché. En dessous, les deux motifs se valent : ce n'est pas une
-# erreur, mais l'utilisateur doit savoir que le réglage aurait pu être son voisin.
-ECART_NET = 1.0
+# Les deux seuils ci-dessous sont RELATIFS, et ils ont d'abord été absolus — c'était faux.
+# Mesuré : une même feuille scannée à 600 dpi puis à 193 dpi changeait de verdict sur une
+# colonne, parce que l'amplitude d'un profil dépend de la résolution. Un verdict qui bouge
+# avec la taille de l'image n'est pas un verdict. Rapportés au niveau des scores, ces
+# critères sont sans dimension et donnent la même réponse quelle que soit la définition.
 
-# En deçà, l'amplitude totale du profil est si faible que le réglage n'a aucun effet
-# mesurable. Rendre le minimum reviendrait à saisir du bruit : on rend le neutre.
-AMPLITUDE_SANS_SIGNAL = 2.0
+# Écart au second, rapporté au meilleur score. En dessous, les deux motifs se valent :
+# ce n'est pas une erreur, mais l'utilisateur doit savoir que le voisin aurait fait pareil.
+ECART_NET_RELATIF = 0.15
+
+# Amplitude totale du profil rapportée à son niveau moyen. En deçà, le réglage n'a aucun
+# effet mesurable ; rendre le minimum reviendrait à saisir du bruit, on rend le neutre.
+AMPLITUDE_SANS_SIGNAL_RELATIVE = 0.25
+
+# Zone où le relief avoise le seuil : le classement d'une telle colonne peut basculer d'un
+# cran selon la résolution du scan. On ne peut pas l'éviter en déplaçant le seuil — le
+# remonter ferait basculer des colonnes qui, elles, ont un vrai creux. On le SIGNALE donc,
+# parce qu'une valeur qui dépend du fichier doit être annoncée comme telle. La conséquence
+# pratique est nulle : sur une colonne à si faible relief, le réglage ne change presque rien.
+RELIEF_FRONTIERE = 0.35
+
+# Résolution minimale exploitable. MESURÉ : la même feuille lue à 194 et 290 dpi rend des
+# valeurs identiques ; à 145 dpi, deux colonnes basculent. En dessous, le bruit
+# d'échantillonnage dépasse le relief mesuré, et aucun réglage de seuil ne rattrape ça —
+# le signal n'est plus dans l'image. On refuse de répondre plutôt que de rendre un verdict
+# qui dépendrait de la taille du fichier.
+DPI_MINIMAL = 200
 
 
 def charger_passes(dsl: dict, machine_id: str | None = None) -> list[dict]:
@@ -185,11 +204,13 @@ def qualifier(scores: dict[int, float]) -> tuple[int, str, str]:
     meilleur, s1 = par_score[0]
     _, s2 = par_score[1] if len(par_score) > 1 else (meilleur, s1)
     amplitude = max(scores.values()) - min(scores.values())
+    niveau = sum(scores.values()) / len(scores)
     bornes = (min(scores), max(scores))
+    relief = amplitude / niveau if niveau > 0 else 0.0
 
-    if amplitude < AMPLITUDE_SANS_SIGNAL:
+    if relief < AMPLITUDE_SANS_SIGNAL_RELATIVE:
         return 0, "sans_signal", (
-            f"profil plat (amplitude {amplitude:.1f}) : le réglage n'a pas d'effet "
+            f"profil plat (relief {relief:.0%}) : le réglage n'a pas d'effet "
             f"mesurable, on saisit le neutre plutôt que le minimum du bruit")
 
     if meilleur in bornes:
@@ -197,9 +218,16 @@ def qualifier(scores: dict[int, float]) -> tuple[int, str, str]:
             "minimum atteint à l'extrémité de la plage : l'optimum est peut-être HORS de "
             "ce que le réglage permet, signe d'un défaut mécanique")
 
-    if (s2 - s1) < ECART_NET:
+    if relief < RELIEF_FRONTIERE:
+        return meilleur, "faible", (
+            f"relief faible ({relief:.0%}) : ce réglage est proche de la limite du mesurable, "
+            f"et le choix pourrait basculer d'un cran avec un autre scan — sans conséquence "
+            f"notable, précisément parce que l'effet y est ténu")
+
+    ecart = (s2 - s1) / s1 if s1 > 0 else 0.0
+    if ecart < ECART_NET_RELATIF:
         return meilleur, "serre", (
-            f"le voisin se vaut presque (écart {s2 - s1:.2f}) : les deux réglages sont "
+            f"le voisin se vaut presque (écart {ecart:.0%}) : les deux réglages sont "
             f"équivalents, le choix a peu d'incidence")
 
     return meilleur, "net", ""
@@ -211,6 +239,9 @@ def traiter(image: Path, dsl: dict, dpi: int = 600,
     passes = charger_passes(dsl)
     if not passes:
         return {"erreur": "aucune passe d'alignement déclarée dans le DSL"}
+    if dpi < DPI_MINIMAL:
+        return {"erreur": (f"résolution {dpi} dpi sous le minimum de {DPI_MINIMAL} : à cette "
+                           f"définition le résultat dépendrait de la taille du fichier")}
 
     # Première lecture, sans contrainte : elle sert uniquement à reconnaître la feuille.
     brut = analyser(image, dpi=dpi)
@@ -280,7 +311,8 @@ def afficher(rapport: dict) -> int:
 
     print(f"passe reconnue : {rapport['passe']}\n")
     symbole = {"net": "net", "serre": "serré", "bord_de_plage": "BORD",
-               "sans_signal": "PLAT", "refus": "REFUS", "hors_plage": "HORS PLAGE"}
+               "sans_signal": "PLAT", "faible": "faible", "refus": "REFUS",
+               "hors_plage": "HORS PLAGE"}
     for c in rapport["colonnes"]:
         v = "—" if c["valeur"] is None else f"{c['valeur']:+d}"
         print(f"  {c['nom']:<3} {v:>4}   {symbole.get(c['qualite'], c['qualite'])}")

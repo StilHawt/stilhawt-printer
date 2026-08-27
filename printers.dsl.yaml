@@ -1,5 +1,5 @@
 # =============================================================================
-# zara-printer — DSL des imprimantes et de leur chaîne de sortie
+# stilhawt-printer — DSL des imprimantes et de leur chaîne de sortie
 #
 # POURQUOI CE DSL EXISTE
 #   Il est né d'une panne banale et instructive : une PIXMA imprimait « tout pourri »
@@ -31,7 +31,7 @@
 version: 1
 
 meta:
-  nom: zara-printer
+  nom: stilhawt-printer
   contrat: PRN
   cree: 2026-08-27
   origine: >

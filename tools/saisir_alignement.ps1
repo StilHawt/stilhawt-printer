@@ -25,7 +25,10 @@ $LETTRES = @('A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J')
 # dans la mauvaise colonne sans que rien ne l'indique.
 $POS = @{}
 $X = 1095
-$OS = 'C:\dev\zara-autopilot'
+# Ces deux utilitaires (clic OS, mise au premier plan) ne sont pas fournis par ce depot :
+# la saisie automatique est un CONFORT, pas le coeur. Sans eux, `align.py` rend les valeurs
+# et il reste a les saisir a la main, ce qui prend trente secondes.
+$OS = if ($env:PRINTER_OS_TOOLS) { $env:PRINTER_OS_TOOLS } else { Join-Path $PSScriptRoot 'os' }
 
 function Get-Champs {
     # Rend @{ lettre = valeur }. Les champs sont apparies aux lettres par leur ORDRE

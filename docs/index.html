@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Aligner sa tête d'impression — zara-printer</title>
+<title>Aligner sa tête d'impression — stilhawt-printer</title>
 <style>
   :root {
     --fond: #fbfbf9; --texte: #1c1c1a; --doux: #6b6b64; --trait: #e0dfd8;
@@ -36,7 +36,7 @@
   .etq { font-size:.75rem; padding:.1rem .45rem; border-radius:2px; border:1px solid var(--trait);
          color:var(--doux); white-space:nowrap; }
   .etq.net { color:var(--ok); border-color:var(--ok); }
-  .etq.bord, .etq.plat, .etq.hors_plage { color:var(--alerte); border-color:var(--alerte); }
+  .etq.bord, .etq.plat, .etq.faible, .etq.hors_plage { color:var(--alerte); border-color:var(--alerte); }
   .saisie { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
             background:var(--carte); border:1px solid var(--trait); border-radius:2px;
             padding:.8rem 1rem; font-size:1.05rem; overflow-x:auto; }
@@ -134,7 +134,7 @@
 </p>
 
 <footer>
-  Logiciel libre sous licence MIT, offert par Stilhawt.
+  Logiciel libre sous licence MIT, offert par StilHawt.
   Sans garantie : vérifiez le résultat sur un tirage avant d'en tirer des conclusions.
 </footer>
 
@@ -185,7 +185,7 @@ function traiter(fichier) {
     const donnees = ctx.getImageData(0, 0, c.width, c.height);
 
     let r;
-    try { r = window.ZaraPrinter.analyser(donnees, catalogue, dpi); }
+    try { r = window.StilhawtPrinter.analyser(donnees, catalogue, dpi); }
     catch (e) { etat.textContent = 'Échec de la lecture : ' + e.message; return; }
     afficher(r, dpi);
   };
@@ -231,7 +231,7 @@ function afficher(r, dpi) {
     + ' · résolution estimée ' + Math.round(dpi) + ' dpi';
 
   const libelle = { net: 'net', serre: 'serré', bord: 'bord de plage',
-                    plat: 'sans signal', hors_plage: 'hors plage' };
+                    plat: 'sans signal', faible: 'signal faible', hors_plage: 'hors plage' };
   for (const c of r.colonnes) {
     const tr = document.createElement('tr');
     const signe = c.valeur > 0 ? '+' + c.valeur : String(c.valeur);

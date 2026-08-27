@@ -1,4 +1,4 @@
-# zara-printer
+# stilhawt-printer
 
 **Votre imprimante n'est peut-être pas en panne.**
 
@@ -95,6 +95,30 @@ page ».
 
 Pour référence : un point à 600 dpi mesure 0,042 mm, et l'œil nu distingue environ 0,1 mm.
 L'imprimante n'a pas été remplacée.
+
+## Limites connues
+
+Elles sont mesurées, pas supposées.
+
+- **Résolution.** En dessous de **200 dpi** (soit environ 1650 px de large pour une A4
+  entière), l'outil refuse de répondre : le bruit d'échantillonnage y dépasse le relief
+  qu'on mesure, et le verdict changerait d'un fichier à l'autre. Une photo de téléphone
+  récente est très au-dessus ; le refus n'attrape que les images réduites ou trop compressées.
+- **Colonnes à faible relief.** Sur une colonne où le réglage n'a presque pas d'effet, le
+  choix peut varier **d'un cran** selon la résolution du scan — constaté entre 290 et
+  600 dpi sur une colonne. L'outil signale ces cas (`signal faible`, `sans signal`), et la
+  conséquence pratique est nulle par construction : si le relief est ténu, le réglage l'est
+  aussi. Pour une référence stable, scannez à 600 dpi.
+- **Un seul modèle éprouvé.** Le catalogue ne contient que la machine sur laquelle l'outil
+  est né. Les quatre géométries supplémentaires validées par les selftests sont
+  **synthétiques** : elles couvrent ce qui casse d'ordinaire en changeant de modèle (nombre
+  de colonnes, nombre de motifs, plages inégales, axe de lecture), pas le bruit réel d'une
+  autre imprimante. Votre contribution vaut mieux que notre simulation.
+- **L'axe de lecture ne se déduit pas de l'image.** « Le moins de rayures verticales » ou
+  « le moins de bandes horizontales » est écrit dans le dialogue du constructeur, pas dans la
+  feuille. Le mode découverte le suggère et le marque à confirmer.
+- **Le vérificateur de pilote n'inspecte les files que sous Windows.** Le reste — DSL,
+  lecture des motifs, selftests — fonctionne partout.
 
 ## Outils
 

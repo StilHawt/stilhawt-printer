@@ -15,12 +15,32 @@
  */
 'use strict';
 
-/* Un motif est jugé sur la PLATITUDE de son profil de densité. Ces deux seuils décident
- * quand on refuse de trancher — c'est là que se joue l'honnêteté du verdict. */
-const ECART_NET = 1.0;              // écart minimal au second pour un choix « net »
-const AMPLITUDE_SANS_SIGNAL = 2.0;  // en deçà, le réglage n'a pas d'effet mesurable
+/* Un motif est jugé sur la PLATITUDE de son profil de densité. Les deux seuils ci-dessous
+ * décident quand on refuse de trancher — c'est là que se joue l'honnêteté du verdict.
+ *
+ * Ils sont RELATIFS, et ils ont d'abord été absolus — c'était faux. Mesuré :
+ * une même feuille scannée à 600 dpi puis à 193 dpi changeait de verdict sur une colonne,
+ * parce que l'amplitude d'un profil dépend de la résolution. Un verdict qui bouge avec la
+ * taille de l'image n'est pas un verdict. Rapportés au niveau des scores, ces critères sont
+ * sans dimension et donnent la même réponse quelle que soit la définition. */
+const ECART_NET_RELATIF = 0.15;              // écart au second, rapporté au meilleur
+const AMPLITUDE_SANS_SIGNAL_RELATIVE = 0.25; // amplitude rapportée au niveau moyen
+/* Zone où le relief avoisine le seuil : le classement peut basculer d'un cran selon la
+ * résolution. Insoluble par déplacement du seuil (le remonter ferait basculer des colonnes
+ * qui ont un vrai creux), donc SIGNALÉ — une valeur qui dépend du fichier doit être
+ * annoncée comme telle. Conséquence pratique nulle : à si faible relief, l'effet est ténu. */
+const RELIEF_FRONTIERE = 0.35;
 
 const SEUIL_ENCRE = 40;             // au-dessus, le pixel porte de l'encre
+
+/* Résolution minimale exploitable, en points par pouce.
+ * MESURÉ : la même feuille lue à 194 et 290 dpi rend des valeurs identiques ; à 145 dpi,
+ * deux colonnes basculent. En dessous de ce seuil, le bruit d'échantillonnage dépasse le
+ * relief qu'on cherche à mesurer, et aucun réglage de seuil ne rattrape ça — le signal
+ * n'est plus dans l'image. On refuse donc de répondre plutôt que de rendre des valeurs
+ * qui changeraient avec la taille du fichier. Une photo de téléphone récente est très
+ * au-dessus ; ce plancher n'attrape que les images redimensionnées ou trop compressées. */
+const DPI_MINIMAL = 200;
 
 /* Quantité d'encre par pixel, toutes couleurs confondues.
  * Le niveau de gris serait piégeur : le cyan et le jaune y ressortent clairs et passeraient
@@ -212,23 +232,33 @@ function qualifier(scores) {
   const s2 = entrees.length > 1 ? entrees[1][1] : s1;
   const valeurs = entrees.map((e) => e[1]);
   const amplitude = Math.max(...valeurs) - Math.min(...valeurs);
+  const niveau = valeurs.reduce((a, b) => a + b, 0) / valeurs.length;
+  const relief = niveau > 0 ? amplitude / niveau : 0;
   const rangs = entrees.map((e) => e[0]);
   const bornes = [Math.min(...rangs), Math.max(...rangs)];
 
-  if (amplitude < AMPLITUDE_SANS_SIGNAL) {
+  if (relief < AMPLITUDE_SANS_SIGNAL_RELATIVE) {
     return { valeur: 0, qualite: 'plat',
-      remarque: `profil plat (amplitude ${amplitude.toFixed(1)}) : le réglage n'a pas d'effet `
-        + `mesurable — on saisit le neutre plutôt que le minimum du bruit` };
+      remarque: `profil plat (relief ${Math.round(relief * 100)} %) : le réglage n'a pas `
+        + `d'effet mesurable — on saisit le neutre plutôt que le minimum du bruit` };
   }
   if (bornes.includes(meilleur)) {
     return { valeur: meilleur, qualite: 'bord',
       remarque: `minimum atteint à l'extrémité de la plage : l'optimum est peut-être HORS de `
         + `ce que le réglage permet, signe d'un défaut mécanique` };
   }
-  if (s2 - s1 < ECART_NET) {
+  if (relief < RELIEF_FRONTIERE) {
+    return { valeur: meilleur, qualite: 'faible',
+      remarque: `relief faible (${Math.round(relief * 100)} %) : ce réglage est proche de la `
+        + `limite du mesurable et pourrait basculer d'un cran avec un autre scan — sans `
+        + `conséquence notable, précisément parce que l'effet y est ténu` };
+  }
+
+  const ecart = s1 > 0 ? (s2 - s1) / s1 : 0;
+  if (ecart < ECART_NET_RELATIF) {
     return { valeur: meilleur, qualite: 'serre',
-      remarque: `le voisin se vaut presque (écart ${(s2 - s1).toFixed(2)}) : les deux réglages `
-        + `sont équivalents, le choix a peu d'incidence` };
+      remarque: `le voisin se vaut presque (écart ${Math.round(ecart * 100)} %) : les deux `
+        + `réglages sont équivalents, le choix a peu d'incidence` };
   }
   return { valeur: meilleur, qualite: 'net', remarque: '' };
 }
@@ -257,6 +287,12 @@ function reconnaitrePasse(formes, machines) {
  * largeur en supposant une feuille A4 — hypothèse annoncée à l'utilisateur, corrigeable. */
 function analyser(imageData, catalogue, dpi) {
   const { width, height } = imageData;
+  if (dpi < DPI_MINIMAL) {
+    return { erreur: `image trop peu définie (${Math.round(dpi)} points par pouce estimés, `
+      + `minimum ${DPI_MINIMAL}) : à cette taille le bruit dépasse ce qu'on mesure et le `
+      + `résultat changerait d'un fichier à l'autre. Scannez la feuille, ou photographiez-la `
+      + `sans réduire l'image.` };
+  }
   const encre = carteEncre(imageData);
   const paves = detecterPaves(encre, width, height, dpi);
   const cols = organiser(paves);
@@ -299,4 +335,4 @@ function analyser(imageData, catalogue, dpi) {
   return { machine, passe, colonnes: resultats };
 }
 
-window.ZaraPrinter = { analyser, reconnaitrePasse, qualifier, carteEncre, segments };
+window.StilhawtPrinter = { analyser, reconnaitrePasse, qualifier, carteEncre, segments };

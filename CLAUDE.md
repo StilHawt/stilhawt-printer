@@ -1,4 +1,4 @@
-# zara-printer — impression papier : chaîne de sortie, maintenance, métrologie
+# stilhawt-printer — impression papier : chaîne de sortie, maintenance, métrologie
 
 > Créé le 2026-08-27.
 >
@@ -34,7 +34,7 @@ n'importe quel poste — d'où le même symptôme sur un second ordinateur.
 ## Structure
 
 ```
-zara-printer/
+stilhawt-printer/
 ├── printers.dsl.yaml   ← état attendu : machines, pilotes, coûts d'encre, invariants
 ├── printer_check.py    ← le gate : --check (réel vs déclaré), --list, --selftest
 ├── tools/
