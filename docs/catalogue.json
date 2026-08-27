@@ -1,0 +1,229 @@
+{
+  "version": 1,
+  "machines": [
+    {
+      "id": "canon.ts7450i",
+      "marque": "Canon",
+      "modele": "TS7450i series",
+      "passes": [
+        {
+          "id": 1,
+          "feuille": 1,
+          "signature": {
+            "colonnes": 10,
+            "motifs": [
+              11
+            ]
+          },
+          "colonnes": [
+            {
+              "nom": "A",
+              "motifs": 11,
+              "plage": [
+                -5,
+                5
+              ],
+              "axe": "x"
+            },
+            {
+              "nom": "B",
+              "motifs": 11,
+              "plage": [
+                -5,
+                5
+              ],
+              "axe": "x"
+            },
+            {
+              "nom": "C",
+              "motifs": 11,
+              "plage": [
+                -5,
+                5
+              ],
+              "axe": "x"
+            },
+            {
+              "nom": "D",
+              "motifs": 11,
+              "plage": [
+                -5,
+                5
+              ],
+              "axe": "x"
+            },
+            {
+              "nom": "E",
+              "motifs": 11,
+              "plage": [
+                -5,
+                5
+              ],
+              "axe": "y"
+            },
+            {
+              "nom": "F",
+              "motifs": 11,
+              "plage": [
+                -5,
+                5
+              ],
+              "axe": "x"
+            },
+            {
+              "nom": "G",
+              "motifs": 11,
+              "plage": [
+                -5,
+                5
+              ],
+              "axe": "x"
+            },
+            {
+              "nom": "H",
+              "motifs": 11,
+              "plage": [
+                -5,
+                5
+              ],
+              "axe": "x"
+            },
+            {
+              "nom": "I",
+              "motifs": 11,
+              "plage": [
+                -5,
+                5
+              ],
+              "axe": "x"
+            },
+            {
+              "nom": "J",
+              "motifs": 11,
+              "plage": [
+                -5,
+                5
+              ],
+              "axe": "y"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "feuille": 2,
+          "signature": {
+            "colonnes": 3,
+            "motifs": [
+              11
+            ]
+          },
+          "colonnes": [
+            {
+              "nom": "K",
+              "motifs": 11,
+              "plage": [
+                -5,
+                5
+              ],
+              "axe": "x"
+            },
+            {
+              "nom": "L",
+              "motifs": 11,
+              "plage": [
+                -5,
+                5
+              ],
+              "axe": "x"
+            },
+            {
+              "nom": "M",
+              "motifs": 11,
+              "plage": [
+                -5,
+                5
+              ],
+              "axe": "x"
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "feuille": 3,
+          "signature": {
+            "colonnes": 7,
+            "motifs": [
+              9,
+              5
+            ]
+          },
+          "colonnes": [
+            {
+              "nom": "N",
+              "motifs": 9,
+              "plage": [
+                -4,
+                4
+              ],
+              "axe": "y"
+            },
+            {
+              "nom": "O",
+              "motifs": 9,
+              "plage": [
+                -4,
+                4
+              ],
+              "axe": "y"
+            },
+            {
+              "nom": "P",
+              "motifs": 9,
+              "plage": [
+                -4,
+                4
+              ],
+              "axe": "y"
+            },
+            {
+              "nom": "Q",
+              "motifs": 5,
+              "plage": [
+                -2,
+                2
+              ],
+              "axe": "y"
+            },
+            {
+              "nom": "R",
+              "motifs": 5,
+              "plage": [
+                -2,
+                2
+              ],
+              "axe": "y"
+            },
+            {
+              "nom": "S",
+              "motifs": 5,
+              "plage": [
+                -2,
+                2
+              ],
+              "axe": "y"
+            },
+            {
+              "nom": "T",
+              "motifs": 5,
+              "plage": [
+                -2,
+                2
+              ],
+              "axe": "y"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

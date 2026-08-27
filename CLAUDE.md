@@ -1,7 +1,10 @@
 # zara-printer — impression papier : chaîne de sortie, maintenance, métrologie
 
-> Créé le 2026-08-27. Contrat **`PRN`** (→ [`CONTRACTS_REGISTRY.md`](../CONTRACTS_REGISTRY.md)).
-> Capacités **`cap.printer.*`** (→ [`CAPABILITY_MAP.md`](../CAPABILITY_MAP.md)).
+> Créé le 2026-08-27.
+>
+> Ce fichier décrit les règles de travail du projet. Il est destiné autant aux contributeurs
+> humains qu'aux assistants de code. Le « pourquoi » de chaque règle est un incident réel,
+> pas une préférence de style : c'est ce qui empêche de la désactiver au premier faux positif.
 
 ## Ce que ce projet a compris, et qui vaut d'être retenu
 
@@ -113,8 +116,10 @@ valeurs. L'outillage apporte la **mesure** (au lieu d'un jugement visuel non rep
 et la **relecture** (au lieu d'une saisie non vérifiée) — pas un pouvoir que l'humain
 n'aurait pas.
 
-## Lié
+## Dépendances externes au dépôt
 
-- `zara-autopilot` — `os_click.py` / `os_focus.py` réutilisés, pas recodés
-- `zara-docscan` — `cap.doc.photo_vers_scan`, la voie photo quand le scan n'est pas possible
-- `zara-print-studio` (`PRT`) — **impression 3D**, aucun rapport malgré le nom voisin
+`tools/saisir_alignement.ps1` appelle deux utilitaires de clic et de mise au premier plan
+(`os_click.py`, `os_focus.py`) qui ne sont pas fournis ici : la saisie automatique dans
+l'outil du constructeur est un confort, pas le cœur. **Sans eux, tout le reste fonctionne** —
+`align.py` rend les valeurs, il ne reste qu'à les saisir à la main, ce qui prend trente
+secondes et reste l'usage recommandé pour une première fois.

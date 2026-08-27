@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aligner sa tête d'impression — zara-printer</title>
+<style>
+  :root {
+    --fond: #fbfbf9; --texte: #1c1c1a; --doux: #6b6b64; --trait: #e0dfd8;
+    --accent: #1f5c4a; --alerte: #8a4b1e; --ok: #2f6b3a; --carte: #fff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --fond:#161714; --texte:#eceae2; --doux:#9a9a90; --trait:#2e302b;
+            --accent:#6fbfa3; --alerte:#d99a63; --ok:#7fc08c; --carte:#1d1f1b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--fond); color:var(--texte); line-height:1.6;
+         font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .page { max-width: 46rem; margin: 0 auto; padding: 2.5rem 1.25rem 5rem; }
+  h1 { font-size: 1.9rem; line-height:1.2; margin:0 0 .4rem; letter-spacing:-.02em; }
+  h2 { font-size:1.15rem; margin:2.5rem 0 .6rem; letter-spacing:-.01em; }
+  .chapo { color:var(--doux); font-size:1.05rem; margin:0 0 2rem; }
+  .encart { border:1px solid var(--trait); border-left:3px solid var(--accent);
+            background:var(--carte); padding:.9rem 1.1rem; border-radius:2px; margin:1.5rem 0; }
+  .depot { border:2px dashed var(--trait); border-radius:4px; padding:2.5rem 1rem;
+           text-align:center; background:var(--carte); cursor:pointer; transition:border-color .15s; }
+  .depot:hover, .depot.actif { border-color:var(--accent); }
+  .depot input { display:none; }
+  .depot strong { display:block; font-size:1.05rem; margin-bottom:.3rem; }
+  .depot span { color:var(--doux); font-size:.9rem; }
+  table { border-collapse:collapse; width:100%; margin:1rem 0; font-size:.95rem; }
+  th, td { text-align:left; padding:.45rem .6rem; border-bottom:1px solid var(--trait); }
+  th { font-weight:600; color:var(--doux); font-size:.82rem; text-transform:uppercase;
+       letter-spacing:.04em; }
+  td.val { font-variant-numeric:tabular-nums; font-weight:600; font-size:1.05rem; }
+  .etq { font-size:.75rem; padding:.1rem .45rem; border-radius:2px; border:1px solid var(--trait);
+         color:var(--doux); white-space:nowrap; }
+  .etq.net { color:var(--ok); border-color:var(--ok); }
+  .etq.bord, .etq.plat, .etq.hors_plage { color:var(--alerte); border-color:var(--alerte); }
+  .saisie { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+            background:var(--carte); border:1px solid var(--trait); border-radius:2px;
+            padding:.8rem 1rem; font-size:1.05rem; overflow-x:auto; }
+  ul { padding-left:1.1rem; } li { margin:.3rem 0; }
+  code { font-family: ui-monospace, Consolas, monospace; font-size:.9em;
+         background:var(--carte); border:1px solid var(--trait); padding:.05rem .3rem;
+         border-radius:2px; }
+  .note { color:var(--doux); font-size:.88rem; }
+  footer { margin-top:4rem; padding-top:1.2rem; border-top:1px solid var(--trait);
+           color:var(--doux); font-size:.85rem; }
+  a { color:var(--accent); }
+  #resultat { display:none; }
+  .erreur { border-left-color:var(--alerte); }
+  pre { background:var(--carte); border:1px solid var(--trait); padding:.9rem;
+        border-radius:2px; overflow-x:auto; font-size:.82rem; }
+</style>
+</head>
+<body>
+<div class="page">
+
+<h1>Aligner sa tête d'impression, sans deviner</h1>
+<p class="chapo">
+  Votre imprimante vous demande de choisir « le motif qui a le moins de rayures » sur une
+  trentaine de cases ? Déposez la photo de la feuille : cette page mesure à votre place et
+  vous rend les valeurs à saisir.
+</p>
+
+<div class="encart">
+  <strong>Votre image ne quitte pas votre appareil.</strong><br>
+  Tout le calcul se fait dans votre navigateur. Il n'y a pas de serveur, pas d'envoi, pas de
+  compte. Vous pouvez couper votre connexion après le chargement de la page : elle continuera
+  de fonctionner. Le code tient dans <code>align.js</code>, lisible depuis cette page.
+</div>
+
+<div class="depot" id="depot">
+  <input type="file" id="fichier" accept="image/*">
+  <strong>Déposez la feuille de motifs ici</strong>
+  <span>ou cliquez pour choisir un fichier — un scan vaut mieux qu'une photo</span>
+</div>
+
+<p class="note" id="etat" style="margin-top:.8rem"></p>
+
+<div id="resultat">
+  <h2>Valeurs à saisir</h2>
+  <div class="saisie" id="saisie"></div>
+  <table id="tableau">
+    <thead><tr><th>Colonne</th><th>Valeur</th><th>Lecture</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <div id="remarques"></div>
+</div>
+
+<h2>Pourquoi mesurer plutôt que regarder</h2>
+<p>
+  Le choix demandé porte sur des écarts de densité très faibles. Deux personnes devant la
+  même feuille ne donnent pas les mêmes réponses, et <strong>une erreur dégrade la tête au
+  lieu de la corriger</strong>. Le critère, lui, se calcule : un motif sans rayure a un profil
+  de densité <em>plat</em>, un motif rayé a un profil <em>ondulé</em>. On classe par
+  l'amplitude de cette ondulation. Le résultat est reproductible : la même image rend
+  toujours les mêmes valeurs.
+</p>
+
+<h2>Quand cette page refuse de répondre</h2>
+<p>Elle préfère se taire plutôt que rendre une valeur inventée. Trois cas :</p>
+<ul>
+  <li><strong>Profil plat</strong> — le réglage n'a pas d'effet mesurable sur cette colonne.
+    Elle rend le neutre <code>0</code>, pas le minimum du bruit.</li>
+  <li><strong>Minimum au bord de la plage</strong> — l'optimum est peut-être hors de portée du
+    réglage. C'est le signe d'un défaut mécanique que le logiciel ne rattrapera pas.</li>
+  <li><strong>Feuille non reconnue</strong> — la mise en page ne correspond à aucune machine
+    connue. Elle vous propose alors de l'ajouter (voir plus bas) plutôt que d'appliquer au
+    hasard la structure d'une autre imprimante.</li>
+</ul>
+
+<h2>Avant de lancer un alignement</h2>
+<p>
+  Vérifiez d'abord le <strong>motif de vérification des buses</strong>. Des lignes manquantes
+  ou pâles signalent des buses obstruées : il faut alors <em>nettoyer</em>, pas aligner —
+  aligner sur des buses bouchées ne corrige rien et il faudra tout refaire.
+</p>
+<p>
+  Et si vos impressions sont ternes ou le noir gris-bleu alors que les tests internes de la
+  machine sont bons, le coupable est souvent ailleurs : un <strong>pilote générique</strong>
+  installé automatiquement à la place de celui du constructeur. Le dépôt fournit un
+  vérificateur pour ce cas précis.
+</p>
+
+<h2>Ajouter votre imprimante</h2>
+<p>
+  Le catalogue ne connaît pour l'instant qu'un seul modèle — celui sur lequel l'outil est né.
+  Si votre feuille n'est pas reconnue, cette page affiche la déclaration correspondant à ce
+  qu'elle a mesuré. Relisez-la, complétez ce qui est marqué « à confirmer », et proposez-la
+  sur le dépôt. <strong>Vous n'envoyez qu'une quinzaine de lignes de texte, jamais votre
+  image.</strong>
+</p>
+
+<footer>
+  Logiciel libre sous licence MIT, offert par Stilhawt.
+  Sans garantie : vérifiez le résultat sur un tirage avant d'en tirer des conclusions.
+</footer>
+
+</div>
+
+<script src="align.js"></script>
+<script>
+'use strict';
+const depot = document.getElementById('depot');
+const champ = document.getElementById('fichier');
+const etat = document.getElementById('etat');
+const resultat = document.getElementById('resultat');
+const corps = document.querySelector('#tableau tbody');
+const saisie = document.getElementById('saisie');
+const remarques = document.getElementById('remarques');
+
+let catalogue = null;
+fetch('catalogue.json').then((r) => r.json()).then((c) => { catalogue = c; })
+  .catch(() => { etat.textContent = "Le catalogue des machines n'a pas pu être chargé."; });
+
+depot.addEventListener('click', () => champ.click());
+['dragenter', 'dragover'].forEach((e) => depot.addEventListener(e, (ev) => {
+  ev.preventDefault(); depot.classList.add('actif');
+}));
+['dragleave', 'drop'].forEach((e) => depot.addEventListener(e, (ev) => {
+  ev.preventDefault(); depot.classList.remove('actif');
+}));
+depot.addEventListener('drop', (ev) => {
+  if (ev.dataTransfer.files.length) traiter(ev.dataTransfer.files[0]);
+});
+champ.addEventListener('change', () => { if (champ.files.length) traiter(champ.files[0]); });
+
+function traiter(fichier) {
+  if (!catalogue) { etat.textContent = 'Catalogue non chargé, réessayez.'; return; }
+  resultat.style.display = 'none';
+  etat.textContent = 'Lecture en cours…';
+
+  const img = new Image();
+  img.onload = () => {
+    // Une image déposée ne porte pas toujours sa résolution, or les seuils de détection
+    // s'expriment en millimètres. On la déduit de la largeur en supposant une feuille A4
+    // entière — hypothèse annoncée, et qui est aussi la consigne de cadrage.
+    const dpi = img.width / 210 * 25.4;
+    const c = document.createElement('canvas');
+    c.width = img.width; c.height = img.height;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0);
+    const donnees = ctx.getImageData(0, 0, c.width, c.height);
+
+    let r;
+    try { r = window.ZaraPrinter.analyser(donnees, catalogue, dpi); }
+    catch (e) { etat.textContent = 'Échec de la lecture : ' + e.message; return; }
+    afficher(r, dpi);
+  };
+  img.onerror = () => { etat.textContent = "Ce fichier n'a pas pu être ouvert comme une image."; };
+  img.src = URL.createObjectURL(fichier);
+}
+
+function afficher(r, dpi) {
+  corps.innerHTML = ''; remarques.innerHTML = '';
+
+  if (r.erreur) {
+    etat.innerHTML = '';
+    resultat.style.display = 'block';
+    saisie.textContent = '—';
+    const bloc = document.createElement('div');
+    bloc.className = 'encart erreur';
+    bloc.innerHTML = '<strong>' + r.erreur + '</strong>';
+    if (r.inconnue) {
+      const noms = Object.keys(r.formes).sort();
+      const lignes = ['# Déclaration proposée — À RELIRE avant de la soumettre.',
+        '# La structure est mesurée ; l\'axe et la plage sont à confirmer d\'après',
+        '# le texte affiché par l\'outil de votre imprimante.',
+        '- id: <numero-de-passe>',
+        '  signature: { colonnes: ' + noms.length + ', motifs: ['
+          + [...new Set(Object.values(r.formes))].sort((a, b) => a - b).join(', ') + '] }',
+        '  colonnes:'];
+      for (const n of noms) {
+        const m = r.formes[n];
+        const demi = Math.floor((m - 1) / 2);
+        lignes.push('    - { nom: ' + n + ', motifs: ' + m + ', plage: [-' + demi + ', '
+          + demi + '], axe: x }   # axe à confirmer');
+      }
+      const pre = document.createElement('pre');
+      pre.textContent = lignes.join('\n');
+      bloc.appendChild(pre);
+    }
+    remarques.appendChild(bloc);
+    return;
+  }
+
+  etat.textContent = r.machine.marque + ' ' + r.machine.modele
+    + ' — feuille ' + (r.passe.feuille || r.passe.id)
+    + ' · résolution estimée ' + Math.round(dpi) + ' dpi';
+
+  const libelle = { net: 'net', serre: 'serré', bord: 'bord de plage',
+                    plat: 'sans signal', hors_plage: 'hors plage' };
+  for (const c of r.colonnes) {
+    const tr = document.createElement('tr');
+    const signe = c.valeur > 0 ? '+' + c.valeur : String(c.valeur);
+    tr.innerHTML = '<td>' + c.nom + '</td><td class="val">' + signe + '</td>'
+      + '<td><span class="etq ' + c.qualite + '">' + (libelle[c.qualite] || c.qualite)
+      + '</span></td>';
+    corps.appendChild(tr);
+  }
+  saisie.textContent = r.colonnes
+    .map((c) => c.nom + ' = ' + (c.valeur > 0 ? '+' + c.valeur : c.valeur)).join('   ');
+
+  const avec = r.colonnes.filter((c) => c.remarque);
+  if (avec.length) {
+    const bloc = document.createElement('div');
+    bloc.className = 'encart';
+    bloc.innerHTML = '<strong>À savoir</strong><ul>'
+      + avec.map((c) => '<li><strong>' + c.nom + '</strong> — ' + c.remarque + '</li>').join('')
+      + '</ul>';
+    remarques.appendChild(bloc);
+  }
+  resultat.style.display = 'block';
+}
+</script>
+</body>
+</html>
