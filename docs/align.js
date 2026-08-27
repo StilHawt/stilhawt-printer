@@ -58,18 +58,39 @@ function carteEncre(img) {
 
 /* Plages contiguës où le profil dépasse le seuil. Sert pour les colonnes (projection sur x)
  * comme pour les motifs d'une colonne (projection sur y). */
-function segments(profil, seuil, longueurMin) {
+/* `trouMax` comble les interruptions COURTES avant de découper. Un motif à bandes
+ * horizontales marquées se fragmente sinon en tranches plus basses que `longueurMin`, qui
+ * sont écartées une à une : le motif entier disparaît alors sans qu'aucune erreur ne le
+ * signale. La valeur doit rester bien INFÉRIEURE à l'espace entre deux motifs, sinon on
+ * soude ce qu'on cherche à séparer. */
+function segments(profil, seuil, longueurMin, trouMax = 0) {
+  const actif = new Uint8Array(profil.length);
+  for (let i = 0; i < profil.length; i++) actif[i] = profil[i] > seuil ? 1 : 0;
+
+  if (trouMax > 0) {
+    let i = 0;
+    while (i < actif.length) {
+      if (!actif[i]) {
+        let j = i;
+        while (j < actif.length && !actif[j]) j++;
+        // Seul un trou ENTOURÉ de matière est rebouché : un blanc en bord de page n'est pas
+        // une interruption, c'est la fin du contenu.
+        if (i > 0 && j < actif.length && j - i <= trouMax) actif.fill(1, i, j);
+        i = j;
+      } else i++;
+    }
+  }
+
   const segs = [];
   let debut = null;
-  for (let i = 0; i < profil.length; i++) {
-    const actif = profil[i] > seuil;
-    if (actif && debut === null) debut = i;
-    else if (!actif && debut !== null) {
+  for (let i = 0; i < actif.length; i++) {
+    if (actif[i] && debut === null) debut = i;
+    else if (!actif[i] && debut !== null) {
       if (i - debut >= longueurMin) segs.push([debut, i]);
       debut = null;
     }
   }
-  if (debut !== null && profil.length - debut >= longueurMin) segs.push([debut, profil.length]);
+  if (debut !== null && actif.length - debut >= longueurMin) segs.push([debut, actif.length]);
   return segs;
 }
 
@@ -83,7 +104,10 @@ function detecterPaves(encre, largeur, hauteur, dpi) {
   // Les motifs clairs sont TRAMÉS : leur encre est faite de points espacés, si bien qu'une
   // colonne de pixels sur deux est vide. On comble par une dilatation strictement
   // HORIZONTALE, qui rebouche la trame sans souder deux motifs verticalement voisins.
-  const rayon = mm(0.6);
+  // Un noyau de largeur k dilate de k/2 de CHAQUE côté. Propager k de chaque côté
+  // épaissirait deux fois trop, refermerait les rayures fines et fausserait les profils :
+  // c'est ce qui faisait diverger cette lecture de son équivalent Python.
+  const rayon = Math.max(1, Math.floor(mm(0.6) / 2));
   const masque = new Uint8Array(largeur * hauteur);
   for (let y = 0; y < hauteur; y++) {
     const base = y * largeur;
@@ -118,7 +142,23 @@ function detecterPaves(encre, largeur, hauteur, dpi) {
       for (let x = x0; x < x1; x++) s += masque[base + x];
       profilY[y] = s;
     }
-    const segs = segments(profilY, larg * 0.25, mm(1.5));
+    // 1 mm de comblement : bien au-dessus des bandes blanches internes à un motif, bien en
+    // dessous de l'espace qui sépare deux motifs (~1,7 mm sur les feuilles observées).
+    let segs = segments(profilY, larg * 0.22, mm(1.5), mm(1.0));
+
+    // On mesure l'ÉTENDUE (du premier au dernier pixel encré), pas le NOMBRE de colonnes
+    // encrées : un motif très rayé est ajouré, et un filtre qui compte le rejetterait comme
+    // une lettre — supprimant justement les motifs les plus rayés. Son étendue, elle, couvre
+    // toute la colonne, alors que la lettre qui titre la colonne reste étroite.
+    segs = segs.filter(([y0, y1]) => {
+      let premier = -1, dernier = -1;
+      for (let x = 0; x < larg; x++) {
+        let encre = false;
+        for (let y = y0; y < y1 && !encre; y++) if (masque[y * largeur + x0 + x]) encre = true;
+        if (encre) { if (premier < 0) premier = x; dernier = x; }
+      }
+      return premier >= 0 && (dernier - premier + 1) >= larg * 0.70;
+    });
     if (!segs.length) continue;
 
     // Deux motifs pleins et proches peuvent se souder. Les JETER ferait disparaître des
@@ -335,4 +375,8 @@ function analyser(imageData, catalogue, dpi) {
   return { machine, passe, colonnes: resultats };
 }
 
-window.StilhawtPrinter = { analyser, reconnaitrePasse, qualifier, carteEncre, segments };
+/* Les étapes intermédiaires sont exposées volontairement : sans elles, un écart de résultat
+ * avec la version Python ne peut se diagnostiquer qu'en devinant. */
+window.StilhawtPrinter = {
+  analyser, reconnaitrePasse, qualifier, carteEncre, segments, detecterPaves, organiser,
+};

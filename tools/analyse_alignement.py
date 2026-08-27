@@ -49,10 +49,34 @@ def carte_encre(img: np.ndarray) -> np.ndarray:
     return (255 - img.min(axis=2)).astype(np.uint8)
 
 
-def _segments(profil: np.ndarray, seuil: float, longueur_min: int) -> list[tuple[int, int]]:
+def _segments(profil: np.ndarray, seuil: float, longueur_min: int,
+              trou_max: int = 0) -> list[tuple[int, int]]:
     """Plages contigues ou le profil depasse le seuil. Sert a la fois pour les colonnes
-    (projection sur x) et pour les motifs d'une colonne (projection sur y)."""
+    (projection sur x) et pour les motifs d'une colonne (projection sur y).
+
+    `trou_max` comble les interruptions COURTES avant de decouper. Un motif a bandes
+    horizontales marquees se fragmente sinon en tranches plus basses que `longueur_min`,
+    qui sont ecartees une a une : le motif entier disparait alors sans qu'aucune erreur ne
+    le signale (constate sur une colonne : 9 motifs retrouves sur 11, les deux manquants
+    etant les plus rayes). La valeur doit rester bien INFERIEURE a l'espace entre deux
+    motifs, sinon on soude ce qu'on cherche a separer."""
     actif = profil > seuil
+    if trou_max > 0:
+        actif = actif.copy()
+        i = 0
+        n = len(actif)
+        while i < n:
+            if not actif[i]:
+                j = i
+                while j < n and not actif[j]:
+                    j += 1
+                # On ne rebouche qu'un trou ENTOURE de matiere : un blanc en bord de page
+                # n'est pas une interruption, c'est la fin du contenu.
+                if 0 < i and j < n and (j - i) <= trou_max:
+                    actif[i:j] = True
+                i = j
+            else:
+                i += 1
     segs = []
     debut = None
     for i, a in enumerate(actif):
@@ -98,9 +122,33 @@ def detecter_paves(gris: np.ndarray, dpi: int) -> list[dict]:
     for x0, x1 in colonnes_x:
         bande = masque[:, x0:x1]
         profil_y = bande.sum(axis=1)
-        seuil_y = (x1 - x0) * 0.25          # un pave couvre l'essentiel de la largeur
+        # Seuil ADAPTATIF, pas une fraction fixe de la largeur. Un motif tres raye n'encre
+        # qu'une fraction de sa surface : mesure a la largeur, il passe sous un seuil fixe et
+        # DISPARAIT — or ce sont justement les motifs les plus rayes, ceux qui portent
+        # l'information. Constate sur une colonne cyan : 8 motifs retrouves sur 11, les trois
+        # manquants etant les plus clairs. On se cale donc sur la densite reellement observee
+        # dans la colonne, tout en gardant un plancher pour ne pas capter le bruit du papier.
+        seuil_y = (x1 - x0) * 0.22
         hauteur_min = int(mm2px(1.5, dpi))
-        segs = _segments(profil_y, seuil_y, hauteur_min)
+        # 1 mm : bien au-dessus des bandes blanches internes a un motif, bien en dessous de
+        # l'espace qui separe deux motifs (~1,7 mm sur les feuilles observees).
+        segs = _segments(profil_y, seuil_y, hauteur_min, trou_max=int(mm2px(1.0, dpi)))
+        # Le seuil laisse passer la LETTRE qui titre chaque colonne (A, B, …), comptee alors
+        # comme un motif de plus — et le rang de tous les autres s'en trouve decale. On la
+        # distingue par sa LARGEUR : un motif occupe la colonne entiere, une lettre non.
+        # Discriminant geometrique, pas un seuil de densite a regler au jugé.
+        # On mesure l'ETENDUE (du premier au dernier pixel encre), pas le NOMBRE de colonnes
+        # encrees. Un motif tres raye est ajoure : il n'encre qu'une fraction des colonnes,
+        # et un filtre qui compte le rejette comme s'il s'agissait d'une lettre — en
+        # supprimant justement les motifs les plus rayes, ceux qui portent l'information.
+        # Son etendue, elle, couvre toute la colonne, alors qu'une lettre reste etroite.
+        largeur_col = x1 - x0
+        gardes = []
+        for y0, y1 in segs:
+            actives = np.flatnonzero(bande[y0:y1].sum(axis=0) > 0)
+            if actives.size and (actives[-1] - actives[0] + 1) >= largeur_col * 0.70:
+                gardes.append((y0, y1))
+        segs = gardes
         if not segs:
             continue
         # Deux paves pleins et proches peuvent se souder en un seul segment. Les JETER

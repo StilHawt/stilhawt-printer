@@ -140,7 +140,7 @@
 
 </div>
 
-<script src="align.js"></script>
+<script src="align.js?v=2026-08-28"></script>
 <script>
 'use strict';
 const depot = document.getElementById('depot');
@@ -152,7 +152,7 @@ const saisie = document.getElementById('saisie');
 const remarques = document.getElementById('remarques');
 
 let catalogue = null;
-fetch('catalogue.json').then((r) => r.json()).then((c) => { catalogue = c; })
+fetch('catalogue.json?v=2026-08-28').then((r) => r.json()).then((c) => { catalogue = c; })
   .catch(() => { etat.textContent = "Le catalogue des machines n'a pas pu être chargé."; });
 
 depot.addEventListener('click', () => champ.click());
