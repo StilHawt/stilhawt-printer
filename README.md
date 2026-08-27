@@ -1,28 +1,40 @@
 # stilhawt-printer
 
-**Votre imprimante n'est peut-être pas en panne.**
+**Votre imprimante jet d'encre imprime mal ? Elle n'est peut-être pas en cause.**
 
-Ce projet est né d'un dépannage : une imprimante jet d'encre imprimait « tout pourri »
-depuis deux ordinateurs différents, alors que ses propres motifs de test internes sortaient
-impeccables. Son propriétaire s'apprêtait à en racheter une.
+Cet outil fait trois choses, chacune indépendante des autres :
 
-Elle n'avait rien. Deux causes se cumulaient, toutes deux **silencieuses** :
+### 1. Il lit les motifs d'alignement à votre place
 
-- **Windows avait installé un pilote générique** à la place de celui du constructeur. Les
-  pages sortent, rien n'échoue — mais sans la colorimétrie du fabricant ni le noir pigment.
-  Résultat : couleurs délavées, noir qui tire au gris-bleu. Aucun message nulle part.
-- **La tête d'impression était désalignée**, parce que sur beaucoup d'imprimantes la tête
-  est *intégrée à la cartouche*. Changer une cartouche, c'est installer une tête neuve.
-  Le constructeur demande un alignement après chaque remplacement ; presque personne ne le
-  fait.
+Votre imprimante vous demande de choisir, sur une trentaine de cases, « celui qui a le moins
+de rayures » ? Scannez la feuille, l'outil rend les valeurs à saisir.
 
-Et le détail qui faisait durer le mystère : les motifs de test internes s'impriment en
-**passage unidirectionnel**, insensible à un défaut d'alignement bidirectionnel. La machine
-se déclarait saine à ses propres tests tout en ratant chaque impression réelle.
+```bash
+python align.py --scanner
+```
 
-## Ce que fait ce projet
+```
+passe reconnue : 2
 
-Il rend ces dégradations **visibles** et **mesurables**.
+  K     -3   net
+  L     +3   net
+  M     +3   serré
+
+à saisir :
+  K=-3  L=+3  M=+3
+```
+
+Le calcul est **déterministe** : pas de modèle, pas de réseau, pas d'appel externe — des
+projections sur les pixels. La même image rend toujours les mêmes valeurs, et n'importe qui
+peut rejouer le calcul.
+
+**Sans rien installer** : la [page web](https://stilhawt.github.io/stilhawt-printer/) fait la
+même chose dans votre navigateur, et **votre image ne part nulle part**.
+
+### 2. Il détecte le pilote défaillant que personne ne voit
+
+Couleurs délavées, noir qui tire au gris-bleu, alors que les tests internes de la machine
+sortent impeccables ? Le coupable est souvent un pilote générique installé par Windows.
 
 ```bash
 python printer_check.py --check
@@ -39,9 +51,61 @@ python printer_check.py --check
 [AVERT] PRN-DEF — Windows gère l'imprimante par défaut : votre correction sera annulée
 ```
 
-Le gate compare l'état réel du poste à un **DSL** qui décrit l'état attendu. Chaque règle
-porte son mode de panne : une règle dont on a oublié le motif finit désactivée au premier
-faux positif.
+Lecture seule : il constate et propose, il ne touche à rien.
+
+### 3. Il imprime des mires à l'échelle exacte
+
+Les visionneuses appliquent un « ajuster à la page » de quelques pourcents **sans rien
+demander**, ce qui ruine toute mire destinée à être mesurée.
+
+```bash
+python tools/print_align_chart.py          # mire avec étalon de 50 mm
+tools/print_actual_size.ps1 -Path mire.png # impression 1:1 stricte
+```
+
+L'étalon imprimé permet de vérifier au réglet, après coup, qu'aucune mise à l'échelle n'a eu
+lieu. Utile bien au-delà de l'impression : gabarits, patrons, mires de calibration.
+
+---
+
+## Pourquoi ça existe
+
+Une imprimante jugée bonne à remplacer imprimait « tout pourri » depuis deux ordinateurs,
+alors que ses propres motifs de test sortaient parfaits. Elle n'avait rien. Deux causes
+**silencieuses** se cumulaient :
+
+- **Un pilote générique** installé par Windows à la place de celui du constructeur. Les pages
+  sortent, rien n'échoue — mais sans la colorimétrie du fabricant ni le noir pigment. Aucun
+  message, nulle part.
+- **Une tête désalignée**, parce que sur beaucoup d'imprimantes la tête est *intégrée à la
+  cartouche*. Changer une cartouche, c'est installer une tête neuve. Le constructeur demande
+  un alignement après chaque remplacement ; presque personne ne le fait.
+
+Et le détail qui faisait durer le mystère : les motifs de test internes s'impriment en
+**passage unidirectionnel**, insensible à un défaut d'alignement bidirectionnel. La machine
+se déclarait saine à ses propres tests tout en ratant chaque impression réelle.
+
+Après réglage, sur le cas fondateur :
+
+| Contrôle | Avant | Après |
+|---|---|---|
+| Pilote des files | générique sur 3 files | constructeur sur la file active |
+| Texte imprimé | dédoublé | net |
+| Décalage couleur/noir | non mesurable | **médiane 0,001 mm**, écart max 0,037 mm |
+
+Pour référence : un point à 600 dpi mesure 0,042 mm. L'imprimante n'a pas été remplacée.
+
+## Installation
+
+```bash
+git clone https://github.com/StilHawt/stilhawt-printer
+cd stilhawt-printer
+pip install pyyaml opencv-python numpy pillow
+python align.py --selftest      # vérifie que tout fonctionne
+```
+
+Les scripts PowerShell (scan, impression 1:1) utilisent WIA et System.Drawing, fournis avec
+Windows. Le reste fonctionne partout.
 
 ## Mesurer au lieu de juger à l'œil
 
