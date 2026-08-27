@@ -1,0 +1,262 @@
+# =============================================================================
+# zara-printer — DSL des imprimantes et de leur chaîne de sortie
+#
+# POURQUOI CE DSL EXISTE
+#   Il est né d'une panne banale et instructive : une PIXMA imprimait « tout pourri »
+#   depuis deux PC différents, alors que ses propres motifs de test internes sortaient
+#   impeccables. Trois heures de diagnostic ont montré que la machine n'avait rien : les
+#   files d'impression Windows utilisaient le pilote générique « Microsoft IPP Class
+#   Driver », qui ignore la colorimétrie du constructeur et le noir pigment. Personne
+#   n'avait rien fait de mal — Windows avait simplement installé le pilote générique tout
+#   seul, et rien, nulle part, ne le signalait.
+#
+#   C'est le mode de panne que ce fichier cible : une CONFIGURATION SILENCIEUSEMENT
+#   DÉGRADÉE. Pas une erreur, pas un crash, pas un log. Juste un résultat médiocre, une
+#   cause invisible, et un humain qui finit par racheter une imprimante qui marchait.
+#
+# CE QUE LE DSL DÉCLARE, ET CE QU'IL NE DÉCLARE PAS
+#   Il déclare l'ÉTAT ATTENDU d'une chaîne d'impression : quel pilote doit servir quelle
+#   machine, quelles files ont le droit d'exister, ce qu'une opération de maintenance
+#   coûte en consommable, et ce qu'on exige d'une impression métrologique. Il ne contient
+#   AUCUNE valeur de réglage propre à une tête d'impression : celles-ci se MESURENT sur
+#   un motif, elles ne se devinent pas, et elles vieillissent avec la mécanique.
+#
+# LE GATE
+#   `printer_check.py --check` compare le réel à ce fichier et sort non-zéro si la chaîne
+#   est dégradée. Le gate est la raison d'être du DSL : une déclaration que personne ne
+#   vérifie est un vœu. Chaque invariant ci-dessous porte son `pourquoi`, parce qu'un
+#   contrôle dont on a oublié le motif finit par être désactivé au premier faux positif.
+# =============================================================================
+
+version: 1
+
+meta:
+  nom: zara-printer
+  contrat: PRN
+  cree: 2026-08-27
+  origine: >
+    Session de dépannage d'une Canon TS7450i jugée défaillante. Diagnostic réel :
+    la mécanique était saine (motif de buses parfait), la chaîne logicielle ne l'était
+    pas (pilote générique). Le projet capitalise le protocole suivi ce soir-là.
+  langue: fr
+
+# -----------------------------------------------------------------------------
+# 1. LES MACHINES
+#
+# Une imprimante est déclarée par ce qui la rend RECONNAISSABLE de façon stable, jamais
+# par une sous-chaîne de son libellé Windows : ces libellés se dupliquent (« Copie 1 »,
+# « Copie 2 ») dès qu'un pilote est réinstallé, et une règle fondée dessus se trompe de
+# cible sans le dire. On identifie par le modèle et, quand il existe, l'identifiant
+# réseau que la machine publie elle-même.
+# -----------------------------------------------------------------------------
+machines:
+  - id: canon.ts7450i
+    marque: Canon
+    modele: TS7450i series
+    famille: jet_encre_thermique
+    # Deux cartouches FINE, pas quatre réservoirs séparés : le noir photo est donc
+    # composite (CMY), et un « noir qui tire au gris-bleu » n'est pas forcément une
+    # panne — c'est peut-être le pilote qui n'utilise pas le noir pigment.
+    encres:
+      - { canal: BK, type: pigment, role: texte }
+      - { canal: CMY, type: colorant, role: couleur_et_noir_composite }
+    transports: [wifi, usb]
+    # Le pilote générique fonctionne — au sens où des pages sortent. C'est précisément
+    # ce qui rend la panne difficile : il n'échoue jamais franchement.
+    pilote_attendu: "Canon TS7450i series"
+    pilotes_degrades:
+      - "Microsoft IPP Class Driver"
+      - "Microsoft XPS Class Driver"
+    # Ce que la machine expose d'elle-même, sans logiciel constructeur.
+    remote_ui:
+      protocole: http
+      chemin_etat: /JS_MDL/model.js
+      # Mesuré : l'interface web de ce modèle n'expose AUCUNE maintenance (ni nettoyage
+      # ni alignement). Le déclarer évite à quiconque de refaire la recherche.
+      expose_maintenance: false
+      champs:
+        activite: g_bst_st          # 0 = repos, non-zéro = en cours
+        erreur: g_err_msg_id
+        encre_vide: g_ink_empty
+        niveaux: inktank
+    maintenance:
+      # Le coût est déclaré parce qu'il est RÉEL et invisible : un nettoyage consomme de
+      # l'encre. Un outil qui en déclenche « pour voir » coûte de l'argent à son
+      # utilisateur. Le gate s'en sert pour exiger une raison mesurée avant d'agir.
+      - operation: verification_buses
+        cout: { papier: 1, encre: faible }
+        prealable_a: [nettoyage, alignement]
+      - operation: nettoyage
+        cout: { papier: 0, encre: moyen }
+        exige_constat: motif_buses_defaillant
+      - operation: nettoyage_profondeur
+        cout: { papier: 0, encre: fort }
+        exige_constat: nettoyage_simple_insuffisant
+      - operation: alignement_auto
+        cout: { papier: 2, encre: moyen }
+        note: se cale via le scanner ; rate régulièrement, ne le croire que sur pièce
+      - operation: alignement_manuel
+        cout: { papier: 3, encre: moyen }
+        # Relevé sur la machine. Les passes n'ont ni le même nombre de colonnes, ni la même
+        # plage, ni le même axe de lecture : un outil qui suppose « 11 motifs, rayures
+        # verticales » partout se trompe dès la troisième feuille.
+        #
+        # Ces passes sont écrites pour être exécutées SANS INTERPRÉTATION HUMAINE. Chaque
+        # colonne est nommée, son nombre de motifs et son axe sont explicites, et la
+        # `signature` permet de reconnaître automatiquement la feuille qu'on vient de
+        # scanner. Sans ça, il faut quelqu'un pour dire « celle-ci est la deuxième » — et ce
+        # quelqu'un peut se tromper de feuille, ce qui produit des réglages faux.
+        #
+        # axe : `x` = on cherche le motif au moins de RAYURES VERTICALES
+        #       `y` = on cherche le motif au moins de BANDES HORIZONTALES
+        passes:
+          - id: 1
+            feuille: 1
+            # La signature identifie la feuille sans rien demander : ces trois triplets sont
+            # deux à deux distincts, et la reconnaissance échoue plutôt que de choisir au
+            # hasard si une feuille inconnue se présente.
+            signature: { colonnes: 10, motifs: [11] }
+            colonnes:
+              - { nom: A, motifs: 11, plage: [-5, 5], axe: x }
+              - { nom: B, motifs: 11, plage: [-5, 5], axe: x }
+              - { nom: C, motifs: 11, plage: [-5, 5], axe: x }
+              - { nom: D, motifs: 11, plage: [-5, 5], axe: x }
+              - { nom: E, motifs: 11, plage: [-5, 5], axe: y }
+              - { nom: F, motifs: 11, plage: [-5, 5], axe: x }
+              - { nom: G, motifs: 11, plage: [-5, 5], axe: x }
+              - { nom: H, motifs: 11, plage: [-5, 5], axe: x }
+              - { nom: I, motifs: 11, plage: [-5, 5], axe: x }
+              - { nom: J, motifs: 11, plage: [-5, 5], axe: y }
+          - id: 2
+            feuille: 2
+            signature: { colonnes: 3, motifs: [11] }
+            colonnes:
+              - { nom: K, motifs: 11, plage: [-5, 5], axe: x }
+              - { nom: L, motifs: 11, plage: [-5, 5], axe: x }
+              - { nom: M, motifs: 11, plage: [-5, 5], axe: x }
+          - id: 3
+            feuille: 3
+            signature: { colonnes: 7, motifs: [9, 5] }
+            colonnes:
+              - { nom: N, motifs: 9, plage: [-4, 4], axe: y }
+              - { nom: O, motifs: 9, plage: [-4, 4], axe: y }
+              - { nom: P, motifs: 9, plage: [-4, 4], axe: y }
+              - { nom: Q, motifs: 5, plage: [-2, 2], axe: y }
+              - { nom: R, motifs: 5, plage: [-2, 2], axe: y }
+              - { nom: S, motifs: 5, plage: [-2, 2], axe: y }
+              - { nom: T, motifs: 5, plage: [-2, 2], axe: y }
+
+# -----------------------------------------------------------------------------
+# 2. LES INVARIANTS — ce que le gate vérifie
+#
+# Chacun décrit une dégradation SILENCIEUSE observée ou plausible. Un invariant sans
+# mode de panne identifié n'a rien à faire ici : il ne ferait que du bruit.
+# -----------------------------------------------------------------------------
+invariants:
+  - id: PRN-DRV
+    enonce: Toute file servant une machine déclarée utilise son pilote attendu.
+    severite: bloquant
+    pourquoi: >
+      Le pilote générique imprime sans erreur mais sans la colorimétrie du constructeur
+      ni le noir pigment. Symptôme observé : couleurs délavées et noir gris-bleu, sur
+      plusieurs postes, avec une imprimante parfaitement saine. Aucun message nulle part.
+
+  - id: PRN-DUP
+    enonce: Une machine n'a qu'une seule file d'impression.
+    severite: avertissement
+    pourquoi: >
+      Windows crée des doublons (« Copie 1 », « Copie 2 ») à chaque réinstallation de
+      pilote. On règle alors une file et on imprime sur une autre. Cas réel : trois files
+      pour une imprimante, dont deux en pilote générique.
+
+  - id: PRN-DEF
+    enonce: L'imprimante par défaut n'est pas laissée à la discrétion de Windows.
+    severite: avertissement
+    pourquoi: >
+      L'option « Laisser Windows gérer mon imprimante par défaut » rebascule le défaut
+      vers la DERNIÈRE file utilisée. Un défaut corrigé à la main ne tient donc pas, et
+      la correction paraît avoir échoué alors qu'elle a été annulée après coup.
+
+  - id: PRN-SCL
+    enonce: Une impression métrologique sort à l'échelle 1:1, jamais ajustée à la page.
+    severite: bloquant
+    pourquoi: >
+      Les visionneuses appliquent un « ajuster à la page » de quelques pourcents sans
+      rien demander. Sur une mire, cela fausse la mesure qu'elle sert à établir. Cas
+      documenté dans ce workspace : une mire ChArUco imprimée à 22 mm pour 25 nominaux,
+      soit 12 % d'erreur, découverte au réglet longtemps après.
+
+  - id: PRN-ETA
+    enonce: Toute mire porte un étalon dimensionnel mesurable à la main.
+    severite: bloquant
+    pourquoi: >
+      C'est le seul moyen de détecter PRN-SCL a posteriori, sur la feuille elle-même.
+      Sans étalon, une impression réduite reste indétectable et toutes les mesures qu'on
+      en tire sont fausses en silence.
+
+  - id: PRN-CST
+    enonce: Aucune opération consommant de l'encre n'est déclenchée sans constat mesuré.
+    severite: bloquant
+    pourquoi: >
+      Un nettoyage coûte de l'encre. Il a été déclenché ce soir-là sur un diagnostic
+      erroné — des motifs d'alignement pris pour des motifs de buses. Le constat doit
+      venir du motif prévu pour ça, pas d'une ressemblance.
+
+  - id: PRN-CNT
+    enonce: Une colonne de motifs dont le compte diffère de l'attendu est refusée.
+    severite: bloquant
+    pourquoi: >
+      La valeur d'un motif se déduit de son RANG dans la colonne. Une colonne amputée
+      décale donc toutes ses valeurs et produit un réglage faux sans aucun signe. Observé :
+      8 motifs détectés au lieu de 11 sur une colonne cyan pleine.
+
+  - id: PRN-SAI
+    enonce: Toute valeur saisie dans une interface constructeur est RELUE après saisie.
+    severite: bloquant
+    pourquoi: >
+      Ces formulaires sont dessinés par l'application et n'exposent aucun moyen d'écrire
+      une valeur : on ne peut qu'incrémenter au clavier. Un cran manqué passe inaperçu et
+      dérègle la tête. La relecture est la seule preuve que la saisie a pris.
+
+# -----------------------------------------------------------------------------
+# 3. IMPRESSION MÉTROLOGIQUE — exigences de la mire
+# -----------------------------------------------------------------------------
+mire:
+  format: A4
+  dpi_min: 300
+  etalon:
+    forme: carre
+    cote_mm: 50
+    tolerance_mm: 0.5
+  blocs:
+    - { id: A, role: etalon,    mesure: "px/mm de la photo, et détection d'une mise à l'échelle" }
+    - { id: B, role: reperage,  mesure: "décalage noir/couleur en mm, avec signe, par canal" }
+    - { id: C, role: buses,     mesure: "ligne absente ou pâle = canal obstrué" }
+    - { id: D, role: noirs,     mesure: "noir pigment vs composite CMY : distingue tête et profil" }
+    - { id: E, role: bidirection, mesure: "dédoublement des traits fins = passes aller/retour décalées" }
+
+# -----------------------------------------------------------------------------
+# 4. LECTURE DES MOTIFS — comment un verdict est produit
+#
+# Le constructeur demande à l'humain de désigner « le motif comportant le moins de
+# rayures perceptibles ». C'est un jugement visuel sur des écarts faibles, non
+# reproductible, et une erreur DÉGRADE la tête. On calcule le même critère.
+# -----------------------------------------------------------------------------
+lecture:
+  source_preferee: scan
+  pourquoi_pas_photo: >
+    Une photo ajoute trois défauts étrangers au document — perspective, flou de bougé,
+    ombre portée — qui se confondent avec ce qu'on mesure. Le scanner rend un plan
+    éclairé uniformément, à résolution connue.
+  dpi_scan: 600
+  critere: ecart_type_du_profil_de_densite
+  # Un vrai optimum se présente en « V ». Ces deux formes disent que la mesure n'a pas
+  # de signal, et il faut alors le DIRE plutôt que rendre le minimum du bruit.
+  formes_sans_signal:
+    - { forme: plateau, regle: "amplitude totale faible -> saisir le neutre 0" }
+    - { forme: double_creux, regle: "signaler l'ambiguïté, ne pas trancher seul" }
+  bord_de_plage:
+    regle: >
+      Un minimum atteint à l'extrémité de la plage signifie que l'optimum est peut-être
+      HORS de ce que le réglage permet. Le signaler : c'est le signe d'un défaut
+      mécanique que le logiciel ne rattrapera pas.
